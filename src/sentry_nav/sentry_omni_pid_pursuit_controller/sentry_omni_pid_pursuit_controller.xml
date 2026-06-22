@@ -1,0 +1,9 @@
+<class_libraries>
+    <library path="sentry_omni_pid_pursuit_controller">
+        <class type="sentry_omni_pid_pursuit_controller::OmniPidPursuitController" base_class_type="nav2_core::Controller">
+            <description>
+                sentry_omni_pid_pursuit_controller
+            </description>
+        </class>
+    </library>
+</class_libraries>

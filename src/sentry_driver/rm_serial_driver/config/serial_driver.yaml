@@ -1,0 +1,21 @@
+serial_driver:
+  ros__parameters:
+    target_frame: "odom"
+    port_name: "/dev/ttyACM0"
+    protocol: "variable_robot_pp"
+    enable_data_print: false
+    enable_publish_debug_print: true
+    enable_send_debug_print: true  # 是否启用发送数据调试输出（每秒统计输出）
+    timestamp_offset: 0.0
+    
+joint_state_publisher:
+  ros__parameters:
+    use_sim_time: false
+    rate: 200
+    source_list: ["serial/gimbal_joint_state"]
+    offset_timestamp: 0.0
+
+robot_state_publisher:
+  ros__parameters:
+    use_sim_time: false
+    publish_frequency: 200.0

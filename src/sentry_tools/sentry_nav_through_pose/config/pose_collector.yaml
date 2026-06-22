@@ -1,0 +1,14 @@
+# 手动模式配置文件
+# 使用此配置启动采集节点后，在RViz中点击"2D Nav Goal"标点
+
+pose_collector:
+  ros__parameters:
+    waypoints_file: "waypoints.yaml"
+    base_frame: "base_footprint"
+    map_frame: "map"
+    use_tf: true
+    pose_topic: "/robot_pose"
+    goal_pose_topic: "/red_standard_robot1/goal_pose"  # RViz 2D Nav Goal 发布的话题，根据实际环境修改
+    mode: "manual"
+    auto_record_distance: 0.8
+

@@ -1,0 +1,6 @@
+ecu_bridge:
+  ros__parameters:
+    port_name: "/dev/ttyACM0"              # 串口号
+    enable_receive_debug_print: true       # 是否启用接收数据调试输出（20Hz 逐帧输出）
+    enable_send_debug_print: true          # 是否启用发送数据调试输出（1Hz 每秒统计）
+    timestamp_offset: 0.0                  # 时间戳偏移量（预留）

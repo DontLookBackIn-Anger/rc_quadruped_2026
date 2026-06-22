@@ -1,0 +1,14 @@
+sentry_navigator:
+  ros__parameters:
+    use_sim_time: true
+    operation_mode: "run"
+    yaml_save_path: "/home/atlsa/sentry_2026/src/sentry_tools/sentry_nav_through_pose/config/qifu.yaml"
+    goal_pose_topic: "/red_standard_robot1/goal_pose"
+    nav_action_name: "/red_standard_robot1/navigate_to_pose"
+    cmd_vel_topic: "/red_standard_robot1/cmd_vel"
+    global_frame: "map"
+    robot_base_frame: "chassis"
+    waypoints:
+      - "0.164448, -5.80915, -0.664476, 0.74731"
+      - "3.45131, -5.25691, 0.103273, 0.994653"
+      - "0.203104, -0.915684, 0.900804, 0.434227"

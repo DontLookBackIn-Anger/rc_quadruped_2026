@@ -1,0 +1,9 @@
+<class_libraries>
+    <library path="rc_pid_pursuit_controller">
+        <class type="rc_pid_pursuit_controller::RCPidPursuitController" base_class_type="nav2_core::Controller">
+            <description>
+                RC differential drive PID pursuit controller for quadruped robots
+            </description>
+        </class>
+    </library>
+</class_libraries>

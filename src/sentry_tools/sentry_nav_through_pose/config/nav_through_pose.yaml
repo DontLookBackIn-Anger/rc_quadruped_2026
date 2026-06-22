@@ -1,0 +1,54 @@
+# 多点导航功能包统一配置文件
+# 包含采集节点(pose_collector)和导航节点(nav_through_pose)的所有参数
+
+# ============================================
+# 采集节点参数 (pose_collector_node)
+# ============================================
+pose_collector:
+  ros__parameters:
+    waypoints_file: "waypoints.yaml"                    # 导航点保存文件路径（相对路径会保存在包的config目录下）
+    base_frame: "base_footprint"                        # 机器人基座坐标系
+    map_frame: "map"                                    # 地图坐标系
+    use_tf: true                                        # 是否使用TF获取当前位姿（true: 使用TF, false: 订阅pose_topic）
+    pose_topic: "/robot_pose"                           # 位姿话题（当use_tf为false时使用，或自动模式时使用）
+    goal_pose_topic: "/red_standard_robot1/goal_pose"   # RViz 2D Nav Goal 发布的话题（手动模式使用）
+    mode: "manual"                                      # 采集模式: "manual" 或 "auto"
+    auto_record_distance: 0.8                           # 自动记录距离阈值（米），仅在mode为"auto"时有效
+
+# ============================================
+# 导航节点参数 (nav_through_pose_node)
+# ============================================
+nav_through_pose:
+  ros__parameters:
+    waypoints_file: "waypoints.yaml"                                  # 导航点文件路径（相对路径会从包的config目录读取）
+    action_server_name: "red_standard_robot1/navigate_through_poses"  # 修改为 NavigateThroughPoses 的 action server 名称（带命名空间）
+    loop: false                                                       # 是否循环导航（到达最后一个点后回到第一个点）
+    goal_tolerance: 0.5                                               # 目标容差，单位米
+
+
+
+# ============================================
+# 手动模式专用配置 (pose_collector_node, mode="manual")
+# ============================================
+pose_collector_manual:
+  ros__parameters:
+    waypoints_file: "waypoints.yaml"
+    base_frame: "base_footprint"
+    map_frame: "map"
+    use_tf: true
+    pose_topic: "/robot_pose"
+    mode: "manual"
+    auto_record_distance: 0.8
+
+# ============================================
+# 自动模式专用配置 (pose_collector_node, mode="auto")
+# ============================================
+pose_collector_auto:
+  ros__parameters:
+    waypoints_file: "waypoints.yaml"
+    base_frame: "base_footprint"
+    map_frame: "map"
+    use_tf: true
+    pose_topic: "/robot_pose"
+    mode: "auto"
+    auto_record_distance: 0.8

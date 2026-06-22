@@ -1,0 +1,935 @@
+ign_sim_pointcloud_tool:
+  ros__parameters:
+    pcd_topic: livox/lidar      # 输入：仿真点云话题
+    n_scan: 32                  # 扫描线数（模拟 32 线 LiDAR）
+    horizon_scan: 1875          # 每线水平点数
+    ang_bottom: 7.0             # 下方起始角度（度）
+    ang_res_y: 1.84375          # 垂直角分辨率 = (7+52)/32
+
+point_lio:
+  ros__parameters:
+    use_imu_as_input: False                             # Change to True to use IMU as input of Point-LIO
+    prop_at_freq_of_imu: True
+    check_satu: True
+    init_map_size: 10
+    point_filter_num: 8                                 # Options: 4, 3
+    space_down_sample: True
+    filter_size_surf: 0.2                               # Options: 0.5, 0.3, 0.2, 0.15, 0.1
+    filter_size_map: 0.2                                # Options: 0.5, 0.3, 0.15, 0.1
+    ivox_nearby_type: 18                                # Options: 0, 6, 18, 26
+    runtime_pos_log_enable: False                       # Option: True
+
+    common:
+      lid_topic: "velodyne_points"
+      imu_topic: "livox/imu"
+      con_frame: False                                  # True: if you need to combine several LiDAR frames into one
+      con_frame_num: 1                                  # the number of frames combined
+      cut_frame: False                                  # True: if you need to cut one LiDAR frame into several subframes
+      cut_frame_time_interval: 0.05                     # should be integral fraction of 1 / LiDAR frequency
+      time_diff_lidar_to_imu: 0.0                       # Time offset between LiDAR and IMU calibrated by other algorithms, e.g., LI-Init (find in Readme)
+
+    prior_pcd:
+      enable: False
+      # NOTE: `prior_pcd_map_path` will be provided in the launch file
+      # prior_pcd_map_path: ""
+      init_pose: [ 0.0, 0.0, 0.0 ]
+
+    preprocess:
+      lidar_type: 2                                     # 1 for Livox serials LiDAR, 2 for Velodyne LiDAR, 3 for ouster LiDAR
+      scan_line: 32
+      timestamp_unit: 2                                 # the unit of time/t field in the PointCloud2 rostopic: 0-second, 1-milisecond, 2-microsecond, 3-nanosecond.
+      blind: 0.5
+
+    mapping:
+      imu_en: True
+      extrinsic_est_en: False                           # for aggressive motion, set this variable False
+      imu_time_inte: 0.005                              # = 1 / frequency of IMU
+      lidar_time_inte: 0.1
+      satu_acc: 30.0                                    # the saturation value of IMU's acceleration. not related to the units
+      satu_gyro: 35.0                                   # the saturation value of IMU's angular velocity. not related to the units
+      acc_norm: 9.81                                    # 1.0 for g as unit, 9.81 for m/s^2 as unit of the IMU's acceleration
+      lidar_meas_cov: 0.001                             # 0.001
+      acc_cov_output: 500.0
+      gyr_cov_output: 1000.0
+      b_acc_cov: 0.0001
+      b_gyr_cov: 0.0001
+      imu_meas_acc_cov: 0.1
+      imu_meas_omg_cov: 0.1
+      gyr_cov_input: 0.01                               # for IMU as input model
+      acc_cov_input: 0.1                                # for IMU as input model
+      plane_thr: 0.1                                    # 0.05, the threshold for plane criteria, the smaller, the flatter a plane
+      match_s: 81.0
+      ivox_grid_resolution: 0.5
+      gravity: [ 0.0, 0.0, -9.8 ]        # gravity to be aligned # rpy = [0, pi/6, 0]
+      gravity_init: [ 0.0, 0.0, -9.8 ]   # preknown gravity in the first IMU body frame, use when imu_en is False or start from a non-stationary state
+      extrinsic_T: [ 0.0, 0.0, 0.0 ]
+      extrinsic_R: [ 1.0, 0.0, 0.0,
+                      0.0, 1.0, 0.0,
+                      0.0, 0.0, 1.0 ]
+
+    odometry:
+      publish_odometry_without_downsample: True
+
+    publish:
+      path_en: False                                    # False: close the path output
+      scan_publish_en: True                             # False: close all the point cloud output
+      scan_bodyframe_pub_en: False                      # True: output the point cloud scans in IMU-body-frame
+      tf_send_en: False                                 # True: send transform from 'camera_init' to 'aft_mapped'
+
+    pcd_save:
+      pcd_save_en: False
+      interval: -1                                      # how many LiDAR frames saved in each pcd file;
+                                                        # -1 : all frames will be saved in ONE pcd file, may lead to memory crash when having too much frames.
+
+loam_interface:
+  ros__parameters:
+    use_sim_time: True
+    state_estimation_topic: "aft_mapped_to_init"
+    registered_scan_topic: "cloud_registered"
+    odom_frame: "odom"
+    base_frame: "base_footprint"
+    lidar_frame: "front_mid360"
+
+sensor_scan_generation:
+  ros__parameters:
+    use_sim_time: True
+    lidar_frame: "front_mid360"
+    base_frame: "base_footprint"
+    robot_base_frame: "chassis"
+
+terrain_analysis:
+  ros__parameters:
+    scanVoxelSize: 0.05                 # 点云下采样
+    decayTime: 0.5                      # 点云时间差阈值 大于则不会被处理
+    noDecayDis: 0.0                     # 点云距离阈值 小于该阈值不考虑时间差
+    clearingDis: 0.0                    # 该距离外的点会被清除
+    useSorting: True                    # 这个参数开起来就能上坡了；如果 use_sorting,那么就以周围点中的分位点作为地面点，否则以最低点作为地面点；周围其余点相对于地面点的高度作为通过代价，所以对于坡面，有的点的代价是正，有的是负，就相互抵消了；不要与 consider_drop 同时开启，计算上会有冲突
+    quantileZ: 0.2                      # useful if use_sorting is enabled.
+    considerDrop: False                 # 考虑凹下去的地面,开启则将相对于地面点的高度取绝对值
+    limitGroundLift: False
+    maxGroundLift: 0.3
+    clearDyObs: True                    # 清除动态物体的话，有动态物体走过的地方就走不了了
+    minDyObsDis: 0.3                    # 以下参数都是在 clear_dy_obs 的情况下才有用的
+    minDyObsAngle: 0.0
+    minDyObsRelZ: -0.3
+    absDyObsRelZThre: 0.2
+    minDyObsVFOV: -28.0
+    maxDyObsVFOV: 33.0
+    minDyObsPointNum: 1
+    noDataObstacle: False               # treat no data as obstacle
+    noDataBlockSkipNum: 0
+    minBlockPointNum: 10
+    vehicleHeight: 0.5                  # 小于车辆高度的点才会进行处理
+    voxelPointUpdateThre: 100
+    voxelTimeUpdateThre: 1.0
+    minRelZ: -1.5                       # min_rel_z 以及 max_rel_z 限制了有效点云点的Z值范围，用于对天花板和地板进行处理
+    maxRelZ: 0.5
+    disRatioZ: 0.2                      # Z 值的最大最小范围由这两个值决定，但是并不等于这两个值，是有一个比例关系的，距离机器人越远，限定范围就越大，这其中考虑了坡度
+
+terrain_analysis_ext:
+  ros__parameters:
+    scanVoxelSize: 0.1
+    decayTime: 0.2
+    noDecayDis: 0.0
+    clearingDis: 20.0
+    useSorting: true
+    quantileZ: 0.2
+    vehicleHeight: 1.0
+    voxelPointUpdateThre: 100
+    voxelTimeUpdateThre: 2.0
+    lowerBoundZ: -1.5
+    upperBoundZ: 0.5
+    disRatioZ: 0.2
+    checkTerrainConn: False
+    terrainUnderVehicle: -0.75
+    terrainConnThre: 0.5
+    ceilingFilteringThre: 2.0
+    localTerrainMapRadius: 4.0
+
+
+small_gicp_relocalization:
+  ros__parameters:
+    use_sim_time: True
+    num_threads: 4
+    num_neighbors: 20
+    global_leaf_size: 0.1
+    registered_leaf_size: 0.05
+    max_dist_sq: 3.0
+    map_frame: "map"
+    odom_frame: "odom"
+    base_frame: "base_footprint"
+    robot_base_frame: "chassis"
+    lidar_frame: "front_mid360"
+    init_pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # [x, y, z, roll, pitch, yaw]
+    # The prior_pcd_file does not need to be specified since it going to be set by defaults in launch.
+    # prior_pcd_file: ""
+
+pointcloud_to_laserscan:
+  ros__parameters:
+    use_sim_time: True
+    target_frame: base_footprint
+    min_height: -0.5
+    max_height: 6.0
+    min_intensity: 0.1
+    max_intensity: 2.0
+    angle_min: -3.1415926                   # -M_PI/2
+    angle_max: 3.1415926                    # M_PI/2
+    angle_increment: 0.00872665             # M_PI/360.0
+    scan_time: 0.05
+    range_min: 0.3
+    range_max: 10.0
+    use_inf: true
+
+slam_toolbox:
+  ros__parameters:
+    # https://github.com/SteveMacenski/slam_toolbox/tree/humble?#configuration
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_footprint
+    scan_topic: obstacle_scan
+    use_map_saver: true
+    mode: mapping
+
+    # if you'd like to immediately start continuing a map at a given pose
+    # or at the dock, but they are mutually exclusive, if pose is given
+    # will use pose
+    # map_file_name: test_steve
+    # map_start_pose: [0.0, 0.0, 0.0]
+    # map_start_at_dock: true
+
+    debug_logging: false
+    throttle_scans: 1
+    scan_queue_size: 10
+    transform_publish_period: 0.0                # if 0 never publishes odometry
+    map_update_interval: 0.5
+    resolution: 0.05
+    min_laser_range: 0.3                         # for rastering images
+    max_laser_range: 10.0                         # for rastering images
+    minimum_time_interval: 0.2
+    transform_timeout: 0.2
+    tf_buffer_duration: 10.
+    stack_size_to_use: 40000000                   # program needs a larger stack size to serialize large maps
+    enable_interactive_mode: true
+
+    # General Parameters
+    use_scan_matching: false
+    use_scan_barycenter: true
+    minimum_travel_distance: 0.1
+    minimum_travel_heading: 0.1
+    scan_buffer_size: 10
+    scan_buffer_maximum_scan_distance: 10.0
+    link_match_minimum_response_fine: 0.1
+    link_scan_maximum_distance: 1.5
+    loop_search_maximum_distance: 3.0
+    do_loop_closing: false
+    loop_match_minimum_chain_size: 10
+    loop_match_maximum_variance_coarse: 3.0
+    loop_match_minimum_response_coarse: 0.35
+    loop_match_minimum_response_fine: 0.45
+
+    # Correlation Parameters - Correlation Parameters
+    correlation_search_space_dimension: 0.5
+    correlation_search_space_resolution: 0.01
+    correlation_search_space_smear_deviation: 0.1
+
+    # Correlation Parameters - Loop Closure Parameters
+    loop_search_space_dimension: 8.0
+    loop_search_space_resolution: 0.05
+    loop_search_space_smear_deviation: 0.03
+
+    # Scan Matcher Parameters
+    distance_variance_penalty: 5.5
+    angle_variance_penalty: 5.0
+
+    fine_search_angle_offset: 0.00349
+    coarse_search_angle_offset: 0.349
+    coarse_angle_resolution: 0.0349
+    minimum_angle_penalty: 0.9
+    minimum_distance_penalty: 0.5
+    use_response_expansion: true
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: True
+    global_frame: map
+    robot_base_frame: chassis
+    odom_topic: odometry
+    bt_loop_duration: 10
+    default_server_timeout: 100
+    wait_for_service_timeout: 1000
+    default_nav_to_pose_bt_xml: $(find-pkg-share sentry_nav_bringup)/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml
+    default_nav_through_poses_bt_xml: $(find-pkg-share sentry_nav_bringup)/behavior_trees/navigate_through_poses_w_replanning_and_recovery.xml
+    plugin_lib_names:
+      - nav2_compute_path_to_pose_action_bt_node
+      - nav2_compute_path_through_poses_action_bt_node
+      - nav2_smooth_path_action_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_spin_action_bt_node
+      - nav2_wait_action_bt_node
+      - nav2_assisted_teleop_action_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_drive_on_heading_bt_node
+      - nav2_clear_costmap_service_bt_node
+      - nav2_is_stuck_condition_bt_node
+      - nav2_goal_reached_condition_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_globally_updated_goal_condition_bt_node
+      - nav2_is_path_valid_condition_bt_node
+      - nav2_initial_pose_received_condition_bt_node
+      - nav2_reinitialize_global_localization_service_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_distance_controller_bt_node
+      - nav2_speed_controller_bt_node
+      - nav2_truncate_path_action_bt_node
+      - nav2_truncate_path_local_action_bt_node
+      - nav2_goal_updater_node_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_transform_available_condition_bt_node
+      - nav2_time_expired_condition_bt_node
+      - nav2_path_expiring_timer_condition
+      - nav2_distance_traveled_condition_bt_node
+      - nav2_single_trigger_bt_node
+      - nav2_goal_updated_controller_bt_node
+      - nav2_is_battery_low_condition_bt_node
+      - nav2_navigate_through_poses_action_bt_node
+      - nav2_navigate_to_pose_action_bt_node
+      - nav2_remove_passed_goals_action_bt_node
+      - nav2_planner_selector_bt_node
+      - nav2_controller_selector_bt_node
+      - nav2_goal_checker_selector_bt_node
+      - nav2_controller_cancel_bt_node
+      - nav2_path_longer_on_approach_bt_node
+      - nav2_wait_cancel_bt_node
+      - nav2_spin_cancel_bt_node
+      - nav2_back_up_cancel_bt_node
+      - nav2_assisted_teleop_cancel_bt_node
+      - nav2_drive_on_heading_cancel_bt_node
+      - nav2_is_battery_charging_condition_bt_node
+
+# # 控制器
+# controller_server:
+#   ros__parameters:
+#     use_sim_time: True
+#     odom_topic: odometry                               # 里程计话题名称
+#     controller_frequency: 20.0                         # 控制器运行频率（Hz）
+#     min_x_velocity_threshold: 0.001                    # X方向最小速度阈值，低于此值视为静止
+#     min_y_velocity_threshold: 0.05                     # Y方向最小速度阈值，低于此值视为静止
+#     min_theta_velocity_threshold: 0.001                # 角速度最小阈值，低于此值视为静止
+#     failure_tolerance: 0.3                             # 失败容忍度，控制器失败率超过此值将触发恢复行为
+
+#     # 进度检查器插件列表
+#     progress_checker_plugins: ["progress_checker"]
+#     progress_checker:
+#       plugin: "nav2_controller::SimpleProgressChecker"
+#       required_movement_radius: 0.1                    # 必需移动半径（米），机器人在此时间内必须移动此距离
+#       movement_time_allowance: 10.0                    # 移动时间允许值（秒），超过此时间未移动足够距离视为卡住
+      
+#     # 目标检查器插件列表
+#     goal_checker_plugins: ["general_goal_checker"]
+#     general_goal_checker:
+#       stateful: True                                   # 是否启用状态保持，保持目标检查状态
+#       plugin: "nav2_controller::SimpleGoalChecker"     # 目标检查器插件类型
+#       xy_goal_tolerance: 0.20                          # XY方向目标容差（米），到达此范围内视为到达目标
+#       yaw_goal_tolerance: 0.10                         # 航向角目标容差（弧度），约360度，基本不限制航向
+
+#     # 控制器插件列表
+#     controller_plugins: ["FollowPath"]
+
+#     # 全向PID控制器配置
+#     FollowPath:
+#       plugin: "sentry_omni_pid_pursuit_controller::OmniPidPursuitController"
+#       translation_kp: 3.0                              # 平移PID控制器的比例系数
+#       translation_ki: 0.1                              # 平移PID控制器的积分系数
+#       translation_kd: 0.3                              # 平移PID控制器的微分系数
+      
+#       rotation_kp: 3.8                                 # 提高：让边走边转的力度更大，转得更迅速
+#       rotation_ki: 0.1                                 # 旋转PID控制器的积分系数
+#       rotation_kd: 2.2                                 # 提高：增加阻尼，防止车头转到位时左右摇晃
+
+#       enable_rotation: false                           # 是否启用旋转控制
+#       enable_path_alignment: false                     # 临时禁用路径对齐功能来验证问题
+#       path_alignment_base_frame: "base_footprint"      # 路径对齐使用的基座坐标系，车头方向为base_footprint或chassis
+#       path_alignment_tolerance: 0.1                    # 路径对齐角度容差 (rad)，角度差小于此值认为已对齐
+#       path_alignment_smoothing_factor: 0.2             # 角度平滑因子 (0-1)，越大越平滑但响应越慢，建议0.6-0.8
+#       path_alignment_deadzone: 0.08                    # 角度死区 (rad)，小于此值时不进行角度调整，避免摆动，建议0.03-0.08
+#       use_rotate_to_heading: false                     # 是否在开始前旋转到目标航向
+#       use_rotate_to_heading_treshold: 0.3              # 旋转到航向的阈值（弧度）
+
+#       transform_tolerance: 0.1                         # 变换容差（秒），TF变换的最大等待时间
+#       min_max_sum_error: 1.0                           # PID误差累积的最小最大值限制
+
+#       # 速度相关：
+#       use_velocity_scaled_lookahead_dist: true         # 是否根据速度缩放前瞻距离
+#       lookahead_time: 1.0                              # 前瞻时间（秒），用于速度缩放前瞻距离
+#       lookahead_dist: 1.5                              # 前瞻距离（米），控制器向前看的距离
+#       min_lookahead_dist: 0.5                          # 最小前瞻距离（米）
+#       max_lookahead_dist: 1.0                          # 最大前瞻距离（米）
+#       min_approach_linear_velocity: 0.5                # 接近目标时的最小线速度（m/s）
+#       approach_velocity_scaling_dist: 1.5              # 接近速度缩放距离（米），在此距离内开始减速
+#       use_interpolation: true                          # 是否使用路径插值
+
+#       v_linear_min: -3.0                               # 最小线速度（m/s），负值表示可后退
+#       v_linear_max: 3.0                                # 最大线速度（m/s）
+#       v_angular_min: -3.0                              # 最小角速度（rad/s），负值表示可反向旋转
+#       v_angular_max: 3.0                               # 最大角速度（rad/s）
+#       curvature_min: 0.4                               # 低曲率阈值，低于此值不减速
+#       curvature_max: 0.7                               # 高曲率阈值，高于此值大幅减速
+#       reduction_ratio_at_high_curvature: 0.5           # 高曲率时的速度降低比例，0.5表示减速50%
+#       curvature_forward_dist: 0.7                      # 前向距离（米），用于曲率计算
+#       curvature_backward_dist: 0.3                     # 后向距离（米），用于曲率计算
+#       max_velocity_scaling_factor_rate: 0.9            # 速度缩放因子的最大变化率，限制速度变化的平滑度
+    
+
+    # # RC四足狗差速PID控制器配置 (胡萝卜纯追踪)
+    # FollowPath:
+    #   plugin: "rc_pid_pursuit_controller::RCPidPursuitController"
+
+    #   # ================== 移动PID (前进速度) ==================
+    #   translation_kp: 2.0                              # P: 距离误差→速度增益，越大越激进追赶胡萝卜
+    #   translation_ki: 0.05                             # I: 消除稳态误差，狗子建议小值防积分饱和
+    #   translation_kd: 0.5                              # D: 阻尼项，抑制速度突变，越大加减速越平滑
+
+    #   # ================== 转向PID (航向对准) ==================
+    #   rotation_kp: 2.5                                 # P: 航向误差→角速度增益，越大转弯越猛
+    #   rotation_ki: 0.05                                # I: 消除稳态偏航，建议小值
+    #   rotation_kd: 1.8                                 # D: 阻尼防狗头摆动，越大越"粘滞"越稳
+
+    #   enable_rotation: true                            # 必须开启，差速狗靠转向对准胡萝卜
+
+    #   # ================== 原地转向 ==================
+    #   use_rotate_to_heading: false                     # false=边走边转更自然，true=先对准再走(慢)
+    #   use_rotate_to_heading_treshold: 0.3              # 原地转向触发阈值 (rad)，仅上项为true时生效
+
+    #   transform_tolerance: 0.1                         # TF变换超时 (s)
+    #   min_max_sum_error: 1.0                           # PID积分限幅
+
+    #   # ================== 胡萝卜前瞻距离 ==================
+    #   use_velocity_scaled_lookahead_dist: true          # 速度越快看得越远，路径跟踪更平滑
+    #   lookahead_time: 1.2                              # 前瞻时间 (s)，越大弯道提前转向越多
+    #   lookahead_dist: 0.6                              # 静态前瞻距离 (m)，速度缩放关闭时使用
+    #   min_lookahead_dist: 0.3                          # 最小前瞻 (m)，低速近跟
+    #   max_lookahead_dist: 1.0                          # 最大前瞻 (m)，高速远望
+
+    #   # ================== 接近终点减速 ==================
+    #   min_approach_linear_velocity: 0.08               # 终点蠕行速度 (m/s)，保证能跨过终点容差
+    #   approach_velocity_scaling_dist: 0.8              # 距终点此距离内开始线性减速 (m)
+
+    #   use_interpolation: true                          # 胡萝卜插值：平滑圆弧交点计算
+
+    #   # ================== 底盘运动学极限 (差速狗) ==================
+    #   v_linear_min: -0.35                              # 最大后退速度 (m/s)
+    #   v_linear_max: 0.5                                # 最大前进速度 (m/s)
+    #   v_angular_min: -1.9                              # 最大右转速度 (rad/s)
+    #   v_angular_max: 1.9                               # 最大左转速度 (rad/s)
+
+    #   # ================== 曲率限速 (弯道自动减速) ==================
+    #   curvature_min: 0.3                               # 低曲率阈值 (1/m)，低于此值全速
+    #   curvature_max: 0.6                               # 高曲率阈值 (1/m)，高于此值最大减速
+    #   reduction_ratio_at_high_curvature: 0.4           # 高曲率时速度降至原速的40%
+    #   curvature_forward_dist: 0.6                      # 曲率计算前探距离 (m)
+    #   curvature_backward_dist: 0.2                     # 曲率计算后顾距离 (m)
+    #   max_velocity_scaling_factor_rate: 0.9            # 速度缩放最大变化率，限制加减速突变
+
+
+    # # MPPI控制器配置
+    # FollowPath:
+    #   plugin: "nav2_mppi_controller::MPPIController"
+      
+    #   # ================== 1. 预测时域参数 ==================
+    #   # 向前预测的总时间 = time_steps * model_dt = 56 * 0.05 = 2.8秒
+    #   time_steps: 56        # 每条候选轨迹向前推演的步数
+    #   model_dt: 0.05        # 每步的时间间隔(秒)
+      
+    #   # ================== 2. 采样与计算规模 ==================
+    #   # 算力开销核心指标：每次控制周期生成的候选轨迹数量
+    #   batch_size: 2000      # 若在Mini PC上出现掉帧或步态卡顿，建议降至 1000~1500
+      
+    #   # ================== 3. 采样发散度 (噪声标准差) ==================
+    #   # 决定了候选轨迹在空间上的“扇面”展开广度
+    #   vx_std: 0.2           # 线速度X的采样标准差
+    #   vy_std: 0.0           # 差速狗无横移能力，必须设为0.0，防止采样侧移轨迹
+    #   wz_std: 0.4           # 角速度Z的采样标准差 (若狗原地转向阻力大，可尝试调大至 0.5~0.6)
+      
+    #   # ================== 4. 底盘运动学极限 ==================
+    #   vx_max: 0.5           # 最大前进速度 (m/s)
+    #   vx_min: -0.35         # 最大后退速度 (m/s)
+    #   vy_max: 0.0           # 差速狗无横向速度，最大横向速度必须设为0.0
+    #   wz_max: 1.9           # 最大角速度 (rad/s)
+      
+    #   # ================== 5. MPPI 核心算法参数 ==================
+    #   iteration_count: 1    # 优化迭代次数，通常设为1即可满足实时性要求
+    #   temperature: 0.3      # 温度参数(λ)。值越小越极度追求最低代价轨迹(动作突兀)；值越大轨迹融合越平滑(响应略微迟钝)
+    #   gamma: 0.015          # 轨迹代价的衰减因子，决定远期代价与近期代价的比重
+    #   motion_model: "DiffDrive" # 运动学模型：对于依靠步频差转向的狗，使用差速模型(DiffDrive)最契合
+    #   visualize: false      # 是否在RViz中可视化所有采样的轨迹 (日常运行建议关闭以节省算力)
+      
+    #   TrajectoryVisualizer:
+    #     trajectory_step: 5  # 可视化时每隔5条轨迹显示1条 (防画面卡顿)
+    #     time_step: 3        # 可视化时每隔3个时间步画一个点
+        
+    #   AckermannConstraints: # 阿克曼模型专属约束 (因已设为DiffDrive，此项实际不生效)
+    #     min_turning_r: 0.2
+        
+    #   # ================== 6. 评价器权重博弈博弈 (Critics) ==================
+    #   # 决定了MPPI如何给每条轨迹“打分”
+    #   # [诊断] 临时精简 critics 列表，逐步加回去定位崩溃的 critic
+    #   critics: ["ConstraintCritic", "GoalCritic", "PathFollowCritic", "PathAngleCritic", "PreferForwardCritic"]
+      
+    #   # [基础约束] 惩罚碰撞和超出运动学极限的轨迹
+    #   ConstraintCritic:
+    #     enabled: true
+    #     cost_power: 1
+    #     cost_weight: 4.0
+        
+    #   # [目标引导] 引导机器人靠近全局路径的最终目标点坐标
+    #   GoalCritic:
+    #     enabled: true
+    #     cost_power: 1
+    #     cost_weight: 5.0
+    #     threshold_to_consider: 1.4 # 当距离目标点小于1.4米时才开始产生代价评估
+        
+    #   # [最终姿态] 引导机器人在终点对齐目标朝向
+    #   GoalAngleCritic:
+    #     enabled: true
+    #     cost_power: 1
+    #     cost_weight: 3.0
+    #     threshold_to_consider: 0.5 # 距离目标点最后0.5米内才开始强求对齐姿态
+        
+    #   # [正向偏好] 惩罚倒车行为，鼓励狗头朝前走
+    #   PreferForwardCritic:
+    #     enabled: true
+    #     cost_power: 1
+    #     cost_weight: 5.0
+    #     threshold_to_consider: 0.5 # 距离终点0.5米内允许解除限制，以便倒车微调入位
+        
+    #   # [避障绕行] 让机器人远离代价地图上的高危区域 (障碍物膨胀层)
+    #   CostCritic:
+    #     enabled: true
+    #     cost_power: 1
+    #     cost_weight: 5.5          # 若希望绕障更果断、活动半径更大，可适当调高至 5.0~8.0
+    #     critical_cost: 300.0       # 视为危险区域的代价阈值
+    #     consider_footprint: false  # 设为false: sentry costmap仅配置robot_radius，无多边形footprint，设为true会导致CostCritic::findCircumscribedCost崩溃
+    #     collision_cost: 1000000.0  # 发生碰撞的惩罚(极高)，一票否决该轨迹
+    #     near_goal_distance: 1.0    # 靠近目标1.0米内适当放宽代价约束，防止因目标点靠近障碍物而无法到达
+    #     trajectory_point_step: 2   # 跳步计算代价，用于加速算法运行
+        
+    #   # [路径贴合] 强迫轨迹完美贴近全局规划出的路线
+    #   PathAlignCritic:
+    #     enabled: true
+    #     cost_power: 1
+    #     cost_weight: 14.0          # [当前为高循迹偏好]。若发现机器人遇障停车不愿绕路，建议下调至 5.0~10.0
+    #     max_path_occupancy_ratio: 0.05
+    #     trajectory_point_step: 4
+    #     threshold_to_consider: 0.5
+    #     offset_from_furthest: 20
+    #     use_path_orientations: false
+        
+    #   # [路径推进] 鼓励机器人沿着路径不断往前探索，防止原地打转停滞
+    #   PathFollowCritic:
+    #     enabled: true
+    #     cost_power: 1
+    #     cost_weight: 5.0
+    #     offset_from_furthest: 5
+    #     threshold_to_consider: 1.4
+        
+    #   # [航向贴合] 让机器人的车头(狗头)方向与全局路径的切线方向保持一致
+    #   PathAngleCritic:
+    #     enabled: true
+    #     cost_power: 1
+    #     cost_weight: 2.0
+    #     offset_from_furthest: 4
+    #     threshold_to_consider: 0.5
+    #     max_angle_to_furthest: 1.0
+    #     forward_preference: true   # 配合 PreferForwardCritic，双重保障正向循迹
+
+# TEB控制器
+controller_server:
+  ros__parameters:
+    # ---------------- 基础设置 (Base) ----------------
+    odom_topic: /odometry           # 订阅的里程计话题，规划器依靠它获取机器狗当前的速度和位置
+    use_sim_time: True              # 是否使用仿真时间 (在真实物理机器狗上运行必须设为 False)
+    controller_frequency: 20.0       # 控制器主循环频率(Hz)。设为10表示每秒下发10次速度指令，四足狗需要较高频率来维持步态连贯
+    
+    controller_plugin_types: ["teb_local_planner::TebLocalPlannerROS"]
+    controller_plugins: ["FollowPath"]
+
+    FollowPath:
+      plugin: teb_local_planner::TebLocalPlannerROS
+      transform_tolerance: 0.5                       # TF变换容忍时间(秒)。允许使用稍旧的TF数据，防止small_gicp_relocalization的odom→map发布延迟导致控制器崩溃
+
+      # ---------------- 轨迹配置 (Trajectory) ----------------
+      teb_autosize: 1.0                         # 允许 TEB 算法根据需要自动增加或删除轨迹上的位姿点(节点)
+      dt_ref: 0.3                               # 规划轨迹上，相邻两个位姿点之间的期望时间间隔(秒)。0.3是精度与算力的良好折中
+      dt_hysteresis: 0.1                        # 允许的时间间隔波动范围(dt_ref ± 0.1)。防止算法在增删节点时反复震荡
+      max_samples: 500                          # 单条轨迹上最多允许存在的节点数，防止复杂环境下内存或算力爆炸
+      global_plan_overwrite_orientation: True   # 强制局部规划器根据全局路径的切线方向，自动计算狗的身体朝向
+      allow_init_with_backwards_motion: False   # 坚决不允许机器狗起步时倒车，因为后方盲区大且退步态不如前进稳定
+      max_global_plan_lookahead_dist: 2.5       # 局部规划器向前考虑全局路径的距离(米)。设短一点(2.5m)让狗更专注眼前的避障
+      global_plan_viapoint_sep: 0.5             # 从全局路径上每隔0.5米提取一个“必经点”(via-point)，局部轨迹会尽量穿过这些点
+      global_plan_prune_distance: 1.0           # 机器狗走过后，自动裁剪掉后方1.0米以外的全局路径点，节省计算量
+      exact_arc_length: False                   # 关闭精确弧长计算，采用欧式距离近似计算两点距离，能稍微提升优化速度
+      feasibility_check_no_poses: 4             # 每次下发速度前，向未来预测4个位姿进行严格碰撞检测。数字越大，越不容易出现“狗头撞墙”
+      publish_feedback: False                   # 关闭调试信息发布(包含完整轨迹的多边形等)，平时关掉可节省带宽，调试rviz时可开
+          
+      # ---------------- 机器人运动学限制 (Robot) ----------------
+      max_vel_x: 1.0                            # 机器狗最大前进线速度(m/s)。1.0适合大部分机器狗的正常快走步态
+      max_vel_x_backwards: 0.1                  # 最大倒车线速度(m/s)。限制到极低，仅作为万不得已卡死时的微调兜底
+      max_vel_y: 0.0                            # 【关键】明确禁止横向平移速度(因为底层只接受vx和wz)
+      max_vel_theta: 1.5                        # 机器狗最大转向角速度(rad/s)。四足狗原地转向能力强，可适当设大
+      acc_lim_x: 1.5                            # 机器狗最大线加速度(m/s^2)。不要设太大，防止狗起步瞬间打滑或步态失衡
+      acc_lim_theta: 3.0                        # 机器狗最大角加速度(rad/s^2)。狗躯干扭转响应快，可以相对线加速度设大些
+      min_turning_radius: 0.0                   # 最小转弯半径
+
+      # 机器人形状模型 (用于精确碰撞检测)
+      footprint_model:                 # 开启多边形碰撞模型
+        type: "polygon"                # 类型设为多边形(比圆形更贴合长条形的狗体，利于穿过狭窄门框)
+        # 狗体的轮廓坐标。这里假设狗从中心算起，头长30cm，尾长25cm，左右各宽15cm。根据实物修改！
+        #              左前角         右前角           右后角           左后角  
+        vertices: "[[0.30, 0.15], [0.30, -0.15], [-0.25, -0.15], [-0.25, 0.15]]"
+
+      # ---------------- 目标容忍度 (GoalTolerance) ----------------
+      free_goal_vel: False                      # 到达终点时速度是否可以不为0。设为False要求狗在终点必须完全停稳
+          
+      # ---------------- 障碍物配置 (Obstacles) ----------------
+      min_obstacle_dist: 0.15                   # 狗的物理边界与障碍物之间必须保持的绝对最小安全距离(米)
+      inflation_dist: 0.4                       # 障碍物惩罚膨胀区(米)。距障碍物0.15~0.4米内虽然绝对安全，但算法会施加代价惩罚促使狗远离
+      include_costmap_obstacles: True           # 开启读取局部代价地图(Local Costmap)上的障碍物数据
+      costmap_obstacles_behind_robot_dist: 0.5  # 规划时仅考虑狗后方0.5米内的障碍物(既然不怎么倒车，后方障碍物不用看太远)
+      obstacle_poses_affected: 20               # 空间中一个障碍物会影响其附近多少个轨迹点。设大一点(20)能让狗更早开始绕弯，走位更丝滑
+
+      costmap_converter_plugin: "costmap_converter::CostmapToPolygonsDBSMCCH" # 使用插件将栅格代价地图聚类成多边形，极大降低TEB优化耗时
+      costmap_converter_spin_thread: True       # 为代价地图转换器开启独立计算线程，防止阻塞主控频率
+      costmap_converter_rate: 5                 # 转换器的刷新频率(Hz)
+
+      # ---------------- 优化器权重与参数 (Optimization) ----------------
+      # TEB 本质是一个基于图优化的算法，权重(weight)越大，优化器越优先满足该条件
+      no_inner_iterations: 5           # TEB 内层图优化的迭代次数(负责优化位姿、速度)
+      no_outer_iterations: 4           # TEB 外层图优化的迭代次数(负责更新障碍物关联、更新多边形)
+      optimization_activate: True      # 开启图优化(必须开启，否则算法不工作)
+      optimization_verbose: False      # 关闭终端打印优化过程的详细日志
+      penalty_epsilon: 0.1             # 软约束惩罚的缓冲范围，给速度、加速度等硬性限制留 10% 的数学余量防止无解
+      obstacle_cost_exponent: 4.0      # 障碍物排斥力的非线性指数。设为4表示越靠近障碍物，惩罚呈指数级剧烈增长
+      
+      weight_max_vel_x: 2.0                   # 满足最大线速度约束的权重
+      weight_max_vel_theta: 1.0               # 满足最大角速度约束的权重
+      weight_acc_lim_x: 1.0                   # 满足最大线加速度约束的权重
+      weight_acc_lim_theta: 1.0               # 满足最大角加速度约束的权重
+      weight_kinematics_nh: 1000.0            # 【核心】非完整运动学约束权重。设为极高(1000)，死死卡住只能输出vx和wz的特性，禁止侧滑位移
+      weight_kinematics_forward_drive: 100.0  # 【核心】强迫症级别倾向于前进。设高(100)让狗极度厌恶倒退，逼迫它先原地掉头再往前走
+      weight_kinematics_turning_radius: 0.0   # 最小转弯半径惩罚权重。因为是可原地旋转的底盘，设为0，不加惩罚
+      weight_optimaltime: 1.0                 # 追求到达终点时间最短的权重
+      weight_shortest_path: 0.0               # 追求总路径最短的权重(通常时间最短和路径最短冲突，保留最优时间即可)
+      weight_obstacle: 100.0                  # 避障权重。设大保证绝不撞墙
+      weight_inflation: 0.2                   # 远离障碍物(进入0.4m膨胀区内)的轻微惩罚权重
+      weight_dynamic_obstacle: 10.0           # 动态障碍物避障权重(系统若接入了动态跟踪可生效)
+      weight_dynamic_obstacle_inflation: 0.2  # 动态障碍物膨胀区的惩罚权重
+      weight_viapoint: 10.0                   # 贴合全局路径必经点的权重。设10让狗大致跟着全局路线走，但遇到障碍有足够的自由度偏离去绕路
+      weight_adapt_factor: 2.0                # 算法内部在迭代时动态调整某些障碍物权重的放大因子
+
+      # ---------------- 同伦类/多拓扑规划 (Homotopy Class Planner) ----------------
+      # 这部分允许规划器同时探索多条“走法不同”的路径 (比如同时算出从柱子左边绕和右边绕的路径，并选最优)
+      enable_homotopy_class_planning: True            # 开启多拓扑路径并行探索
+      enable_multithreading: True                     # 开启多线程加速探索计算
+      max_number_classes: 3                           # 内存中最多同时保留3条不同走法的候选路径(四足狗算力有限，设3足矣，不用默认的4或5)
+      selection_cost_hysteresis: 1.0                  # 路径切换的代价滞后量。防止狗在“左绕代价100”和“右绕代价99”之间反复横跳(精神分裂)
+      selection_prefer_initial_plan: 0.9              # 给当前正在走的路径打个0.9折的优惠，鼓励“将错就错”走到底，避免频繁变道
+      selection_obst_cost_scale: 100.0                # 评估多条路径好坏时，将障碍物代价放大100倍考量(安全第一)
+      selection_alternative_time_cost: False          # 评估候选路径时，不把时间成本作为决定性因素
+      roadmap_graph_no_samples: 15                    # 为了寻找不同路线，在局部空间内撒15个随机采样点
+      roadmap_graph_area_width: 5.0                   # 随机采样区域的宽度(5米宽)
+      roadmap_graph_area_length_scale: 1.0            # 随机采样区域的长度比例因子
+      h_signature_prescaler: 0.5                      # 判断两条路径是否属于同一拓扑(同一走法)的内部复数缩放参数
+      h_signature_threshold: 0.1                      # 区别两个拓扑路线的阈值
+      obstacle_heading_threshold: 0.45                # 评估拓扑时，障碍物朝向的判定阈值
+      switching_blocking_period: 0.0                  # 切换不同路线后的强制冷却时间(0表示不冷却)
+      viapoints_all_candidates: True                  # 要求所有的候选路线都必须尽量穿过全局规划的必经点
+      delete_detours_backwards: True                  # 自动清理掉那些“为了绕路而往后退”的蠢路线
+      max_ratio_detours_duration_best_duration: 3.0   # 如果某条绕远路的预计耗时是最佳路径的3倍以上，直接作废该路线
+      visualize_hc_graph: False                       # 关闭 rviz 中的拓扑搜索图可视化(节省系统开销)
+      visualize_with_time_as_z_axis_scale: 0.0        # 3D可视化参数，这里关闭
+
+      # ---------------- 恢复与防卡死机制 (Recovery) ----------------
+      shrink_horizon_backup: True                     # 当狗陷入死胡同发现所有路径都撞墙时，允许临时缩短“目光”视野，尝试只看眼前找条出路
+      shrink_horizon_min_duration: 10.0               # 视野缩短的极限时间(至少要往未来看10秒的范围，不能完全变瞎)
+      oscillation_recovery: True                      # 开启震荡恢复。如果检测到狗在原地不停哆嗦、反复横跳，会触发清除机制
+      oscillation_v_eps: 0.1                          # 线速度震荡的判断阈值
+      oscillation_omega_eps: 0.1                      # 角速度震荡的判断阈值
+      oscillation_recovery_min_duration: 10.0         # 触发震荡恢复后，恢复动作至少强制持续10秒
+      oscillation_filter_duration: 10.0               # 算法会统计过去10秒内的速度指令变化，以此来判定是否发生了震荡
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: True
+      transform_tolerance: 0.5                        # 允许TF变换的时间容差(秒)，防止odom→map外推错误
+      update_frequency: 10.0                          # 代价地图更新频率（Hz），局部地图通常比全局地图更新更频繁
+      publish_frequency: 5.0                          # 代价地图发布频率（Hz）
+      global_frame: odom                              # 全局坐标系名称，局部地图使用里程计坐标系
+      robot_base_frame: chassis                       # 机器人基座坐标系名称
+      rolling_window: true                            # 是否启用滚动窗口模式，局部地图跟随机器人移动
+      width: 5                                        # 局部代价地图宽度（米）
+      height: 5                                       # 局部代价地图高度（米）
+      resolution: 0.05                                # 代价地图分辨率（米/像素）
+      
+      # 碰撞检测
+      # robot_radius: 0.2                                                           # 机器人半径（米），用于碰撞检测
+      footprint: "[[0.30, 0.15], [0.30, -0.15], [-0.25, -0.15], [-0.25, 0.15]]"   # 添加多边形，用于碰撞检测
+     
+      plugins: ["static_layer", "intensity_voxel_layer", "inflation_layer"]
+      # 静态层配置，用于加载静态地图
+      static_layer:                         
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True # 使用瞬态本地订阅模式
+
+      # 强度体素层配置，用于处理点云数据
+      intensity_voxel_layer:                
+        plugin: sentry_nav2_costmap_2d::IntensityVoxelLayer
+        enabled: true                                 # 是否启用该层
+        track_unknown_space: true                     # 是否跟踪未知空间
+        footprint_clearing_enabled: true              # 是否清除机器人足迹区域
+        publish_voxel_map: false                      # 是否发布体素地图
+        combination_method: 1                         # 代价组合方法（0=覆盖，1=最大值，2=覆盖未知）
+        mark_threshold: 0                             # 标记障碍物的阈值
+        origin_z: 0.0                                 # 体素层原点Z坐标（米）
+        unknown_threshold: 5                          # 未知空间阈值
+        z_resolution: 0.05                            # Z轴分辨率（米）
+        z_voxels: 16                                  # Z轴体素数量
+        min_obstacle_height: 0.0                      # 最小障碍物高度（米）
+        max_obstacle_height: 2.0                      # 最大障碍物高度（米）
+        min_obstacle_intensity: 0.1                   # 最小障碍物强度阈值
+        max_obstacle_intensity: 2.0                   # 最大障碍物强度阈值
+        
+        observation_sources: terrain_map              # 观测数据源名称
+        terrain_map:                                  # 地形地图数据源配置
+          data_type: PointCloud2                      # 数据类型
+          # '<robot_namespace>' keyword shall be replaced with 'namespace' where user defined.
+          # It doesn't need to start with '/'
+          topic: <robot_namespace>/terrain_map
+          sensor_frame: front_mid360                  # 传感器坐标系名称
+          min_obstacle_height: 0.0                    # 最小障碍物高度（米）
+          max_obstacle_height: 2.0                    # 最大障碍物高度（米）
+          obstacle_max_range: 5.0                     # 障碍物检测最大范围（米），局部地图范围较小
+          obstacle_min_range: 0.2                     # 障碍物检测最小范围（米）
+
+      # 膨胀层配置，用于在障碍物周围创建安全区域
+      inflation_layer:                      
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 4.0                      # 代价缩放因子，控制代价衰减速度
+        inflation_radius: 0.7                         # 膨胀半径（米），障碍物周围的安全距离
+      always_send_full_costmap: False                 # 是否总是发送完整代价地图（False时仅发送更新部分）
+      
+
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: True
+      transform_tolerance: 0.5                       # 允许TF变换的时间容差(秒)，防止odom→map外推错误
+      update_frequency: 5.0                           # 代价地图更新频率（Hz）
+      publish_frequency: 2.0                          # 代价地图发布频率（Hz）
+      global_frame: map                               # 全局坐标系名称
+      robot_base_frame: chassis                  # 机器人基座坐标系名称
+      
+      # 碰撞检测
+      # robot_radius: 0.2                                                         # 机器人半径（米），用于碰撞检测
+      footprint: "[[0.30, 0.15], [0.30, -0.15], [-0.25, -0.15], [-0.25, 0.15]]"   # 添加多边形，用于碰撞检测
+
+      resolution: 0.05                                # 代价地图分辨率（米/像素）
+
+
+      plugins: ["static_layer", "intensity_voxel_layer", "inflation_layer"]
+
+      # 静态层配置，用于加载静态地图
+      static_layer:                         
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True # 使用瞬态本地订阅模式
+
+      # 强度体素层配置，用于处理点云数据
+      intensity_voxel_layer:                
+        plugin: sentry_nav2_costmap_2d::IntensityVoxelLayer
+        enabled: true                                 # 是否启用该层
+        track_unknown_space: true                     # 是否跟踪未知空间
+        footprint_clearing_enabled: true              # 是否清除机器人足迹区域
+        publish_voxel_map: false                      # 是否发布体素地图
+        combination_method: 1                         # 代价组合方法（0=覆盖，1=最大值，2=覆盖未知）
+        mark_threshold: 0                             # 标记障碍物的阈值
+        origin_z: 0.0                                 # 体素层原点Z坐标（米）
+        unknown_threshold: 5                          # 未知空间阈值
+        z_resolution: 0.05                            # Z轴分辨率（米）
+        z_voxels: 16                                  # Z轴体素数量
+        min_obstacle_height: 0.0                      # 最小障碍物高度（米）
+        max_obstacle_height: 2.0                      # 最大障碍物高度（米）
+        min_obstacle_intensity: 0.1                   # 最小障碍物强度阈值
+        max_obstacle_intensity: 2.0                   # 最大障碍物强度阈值
+
+        observation_sources: terrain_map_ext          # 观测数据源名称
+        terrain_map_ext:                              # 地形地图扩展数据源配置
+          data_type: PointCloud2                      # 数据类型
+          # '<robot_namespace>' keyword shall be replaced with 'namespace' where user defined.
+          # It doesn't need to start with '/'
+          topic: <robot_namespace>/terrain_map_ext
+          sensor_frame: front_mid360                  # 传感器坐标系名称
+          min_obstacle_height: 0.0                    # 最小障碍物高度（米）
+          max_obstacle_height: 2.0                    # 最大障碍物高度（米）
+          obstacle_max_range: 10.0                    # 障碍物检测最大范围（米）
+          obstacle_min_range: 0.2                     # 障碍物检测最小范围（米）
+
+      # 膨胀层配置，用于在障碍物周围创建安全区域
+      inflation_layer:                      
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 4.0                      # 代价缩放因子，控制代价衰减速度
+        inflation_radius: 0.7                         # 膨胀半径（米），障碍物周围的安全距离
+      always_send_full_costmap: False                 # 是否总是发送完整代价地图（False时仅发送更新部分）
+
+
+# The yaml_filename does not need to be specified since it going to be set by defaults in launch.
+# If you'd rather set it in the yaml, remove the default "map" value in the tb3_simulation_launch.py
+# file & provide full path to map below. If CLI map configuration or launch default is provided, that will be used.
+map_server:
+  ros__parameters:
+    yaml_filename: ""
+
+map_saver:
+  ros__parameters:
+    use_sim_time: True
+    save_map_timeout: 5.0
+    free_thresh_default: 0.25
+    occupied_thresh_default: 0.65
+    map_subscribe_transient_local: True
+
+
+# Theta* Planner
+# 路径特点：任意角度、最直、最少转弯，接近人类直觉路径
+
+planner_server:
+  ros__parameters:
+    use_sim_time: True
+    expected_planner_frequency: 10.0
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_theta_star_planner/ThetaStarPlanner"  # Theta*规划器插件，Iron及更早版本使用"/"而不是"::"
+      how_many_corners: 8                                 # 考虑的邻居节点数，8表示8方向（上下左右+4个对角），4表示4方向（仅上下左右）
+      w_euc_cost: 1.0                                     # 欧几里得距离代价权重，影响路径长度优化，值越大越倾向于选择直线路径
+      w_traversal_cost: 10.0                              # 遍历代价权重，影响障碍物避让，值越大越倾向于避开高代价区域（障碍物）
+      w_heuristic_cost: 1.0                               # 启发式代价权重，影响A*算法的启发式函数，值越大搜索越快但可能不是最优解
+
+# SmacPlanner2D（最推荐的现代替代，速度快 + 路径平滑）
+# 路径特点：8连通或4连通网格 + 内置平滑，计算效率高，路径质量好
+
+# planner_server:
+#   ros__parameters:
+#     use_sim_time: True
+#     expected_planner_frequency: 10.0
+#     planner_plugins: ["GridBased"]
+#     GridBased:
+#       plugin: "nav2_smac_planner/SmacPlanner2D"           # 或 "::SmacPlanner2D"
+#       tolerance: 0.25                                     # 目标容差（米），建议0.1~0.5
+#       downsample_costmap: true                            # 是否下采样costmap加速（true时更快）
+#       downsampling_factor: 1                              # 下采样倍数（>1加速但精度降）
+#       allow_unknown: true                                 # 允许未知区域通行
+#       max_iterations: 1000000                             # 最大迭代，-1=无限制
+#       angle_quantization_bins: 72                         # 角度离散份数（越大路径越平滑，但慢）
+#       analytic_expansion: true                            # 启用解析扩展（更直的终段路径）
+#       analytic_expansion_max_length: 3.0                  # 解析扩展最大长度（米）
+#       use_grid_path: false                                # 是否强制网格对齐路径（通常false）
+#       # lethal_cost: 253                                  # 致命代价阈值（与costmap匹配）
+
+# NavFn Planner（最稳定、历史最悠久、资源占用最低）
+# 路径特点：经典A*/Dijkstra + 导航函数，路径较平滑但有轻微zigzag
+
+# planner_server:
+#   ros__parameters:
+#     use_sim_time: True
+#     expected_planner_frequency: 10.0
+#     planner_plugins: ["GridBased"]
+#     GridBased:
+#       plugin: "nav2_navfn_planner/NavfnPlanner"            # 或 "::NavfnPlanner"
+#       tolerance: 0.5                                      # 目标容差（米）
+#       # use_astar: true                                     # true=A*，false=Dijkstra （A*更快）
+#       use_astar: false
+#       allow_unknown: true                                 # 允许未知区域
+#       # 默认基本够用，很少需要调更多参数
+#       # lethal_cost: 253
+
+
+
+smoother_server:
+  ros__parameters:
+    use_sim_time: True
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: True
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: True
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    cycle_frequency: 10.0
+
+    behavior_plugins: ["spin", "backup", "drive_on_heading", "assisted_teleop", "wait"]
+    spin:
+      plugin: "nav2_behaviors/Spin"
+    backup:
+      plugin: "sentry_nav2_behaviors/BackUpFreeSpace"
+    drive_on_heading:
+      plugin: "nav2_behaviors/DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors/Wait"
+    assisted_teleop:
+      plugin: "nav2_behaviors/AssistedTeleop"
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: chassis
+    transform_tolerance: 0.1
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 3.2
+    # params for sentry_nav2_behaviors/BackUpFreeSpace
+    service_name: "global_costmap/get_costmap"
+    max_radius: 2.0
+    visualize: false
+
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: True
+    loop_rate: 20
+    stop_on_failure: false
+
+    waypoint_task_executor_plugin: "wait_at_waypoint"
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: True
+      waypoint_pause_duration: 200
+
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: True
+    smoothing_frequency: 20.0
+    scale_velocities: False
+
+    feedback: "OPEN_LOOP"
+    max_velocity: [2.5, 2.5, 3.0]
+    min_velocity: [-2.5, -2.5, -3.0]
+    max_accel: [4.5, 4.5, 5.0]
+    max_decel: [-4.5, -4.5, -5.0]
+
+    odom_topic: "odometry"
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0

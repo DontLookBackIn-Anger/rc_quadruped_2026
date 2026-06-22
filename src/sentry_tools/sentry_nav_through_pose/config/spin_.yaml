@@ -1,0 +1,10 @@
+/red_standard_robot1/physical_spinner_node:
+  ros__parameters:
+    use_sim_time: true
+    # 根据你的截图，名字就是简单的 odom 和 chassis
+    global_frame: "odom" 
+    robot_base_frame: "chassis"
+    cmd_vel_topic: "cmd_vel"
+    spin_velocity_max: 3.14
+    kp_angular: 3.5
+    yaw_tolerance: 0.05

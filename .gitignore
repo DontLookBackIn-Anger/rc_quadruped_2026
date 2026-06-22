@@ -1,0 +1,18 @@
+# 忽略 Python 缓存
+__pycache__/
+*.pyc
+
+# 忽略 ROS 2 工作空间的构建产物
+build/
+install/
+log/
+.cache/
+.claude/
+.vscode/
+
+
+# 忽略大型权重文件或数据集
+*.pt
+*.onnx
+*.bag
+*.pcd
